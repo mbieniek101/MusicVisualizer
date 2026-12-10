@@ -6,6 +6,7 @@
  *   audioIpc.ts     audio settings, device lists, meters, the file picker
  *   permissions.ts  letting the output window use audio inputs
  *   settings.ts     saving and loading settings.json
+ *   musicSuite.ts   receiving MusicSuite's OSC messages on port 9001
  */
 import { app } from 'electron'
 import { electronApp, optimizer } from '@electron-toolkit/utils'
@@ -14,6 +15,7 @@ import { registerIpc } from './ipc'
 import { registerAudioIpc } from './audioIpc'
 import { setupMediaPermissions } from './permissions'
 import { flushSettings, loadSettings } from './settings'
+import { startMusicSuiteBridge } from './musicSuite'
 
 app.whenReady().then(() => {
   // Groups the app correctly in the Windows taskbar. Matches appId in electron-builder.yml.
@@ -32,6 +34,9 @@ app.whenReady().then(() => {
   setupMediaPermissions(output)
   registerIpc({ control, output }, store)
   registerAudioIpc({ control, output }, store)
+  // Body/gesture data from MusicSuite's camera sensors, plus the engine's beat clock.
+  const bridge = startMusicSuiteBridge(output)
+  app.on('will-quit', () => bridge.close())
 
   // The two windows only make sense together: closing either one quits the app.
   control.on('closed', () => app.quit())

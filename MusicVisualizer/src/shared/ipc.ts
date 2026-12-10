@@ -18,11 +18,14 @@
  *   control ◀──audio:status─────── main ◀──audio:status──────── output
  *   control ◀──audio:meters─────── main ◀──audio:meters──────── output  (~20 per second)
  *
+ *   MusicSuite ──OSC on UDP 9001──▶ main ──musicsuite:event─────▶ output  (every sensor message)
+ *
  * The output window owns audio because analysis has to run next to the render
  * loop: features are needed every frame, and IPC is too slow for that.
  */
 
 import type { AudioSettings } from './audioSettings'
+import type { MsEvent, SenseLatencyStats } from './musicSuite'
 
 export const IPC = {
   // ---- visual parameters ----
@@ -69,6 +72,10 @@ export const IPC = {
   /** control → main → output: restart the current audio source (the Reconnect button). */
   audioReconnect: 'audio:reconnect',
 
+  // ---- MusicSuite ----
+  /** main → output: one decoded OSC message from MusicSuite (see shared/musicSuite.ts). */
+  musicSuiteEvent: 'musicsuite:event',
+
   // ---- stats ----
   /** output → main → control: render stats, sent about once per second. */
   stats: 'stats'
@@ -94,6 +101,8 @@ export interface RenderStats {
   fps: number
   width: number
   height: number
+  /** Camera → pixels latency, or null if no MusicSuite sense data arrived this second. */
+  sense: SenseLatencyStats | null
 }
 
 /** One audio input as shown in the source dropdown. */
@@ -168,6 +177,9 @@ export interface VisualizerApi {
   // audio files: control asks, output receives
   openAudioFile(): Promise<string | null>
   onAudioFile(callback: (file: AudioFilePayload) => void): () => void
+
+  // MusicSuite: messages from the sensors and engine (output window only)
+  onMusicSuiteEvent(callback: (event: MsEvent) => void): () => void
 
   // stats
   sendStats(stats: RenderStats): void

@@ -46,13 +46,24 @@ Watch **Surge**, **Momentum** and **Bend** in Audio meters to see them working. 
 
 **Smoothness** (top of Reactivity) sets how quickly the visuals travel to where the audio sends them; momentum shortens it while you're playing hard. Lower it for punchier response; 0 turns the easing off entirely. The per-parameter timings are in `lakeGlide` in `src/renderer/src/mapping/lakeMapping.ts`, and the momentum tuning is at the top of `src/renderer/src/audio/momentum.ts`.
 
+## Hooking up MusicSuite
+
+The visualizer listens for [MusicSuite](https://github.com/mbieniek101/MusicSuite) on UDP **127.0.0.1:9001** as soon as it starts; there's nothing to configure. Start MusicSuite's pose sensor (`sense/pose.py`) or its simulator (`sense/simulate.py`) and its body-tracking and beat messages arrive in the output window. The message list is in MusicSuite's `docs/PROTOCOL.md`.
+
+Nothing on screen reacts to them yet. To check they're arriving, open **Stats** in the controls:
+
+- **Camera → pixels**: how long a movement takes from the camera grabbing the frame to the visualizer drawing a frame with it (average, 95th percentile, worst, over the last second). It stops when the frame is handed to the GPU, so the display's next refresh (~17 ms at 60 Hz) and the projector's own lag come on top.
+- **Camera → app**: the part of that spent before the visualizer received the message (pose detection plus the network hop). The difference is IPC to the output window and waiting for the next frame.
+- **Sense msgs/s**: should be about the camera's frame rate. "no data on port 9001" means nothing is arriving: MusicSuite isn't running, or another program already has the port.
+
 ## How the code is organized
 
 ```
 src/
-├─ main/          Electron main process: lifecycle, windows, IPC relay, audio permissions, settings file
+├─ main/          Electron main process: lifecycle, windows, IPC relay, audio permissions, settings file,
+│                 MusicSuite OSC bridge (musicSuite.ts, osc.ts)
 ├─ preload/       The only bridge between pages and Electron (window.api)
-├─ shared/        IPC channel names and types, audio settings; used by all three processes
+├─ shared/        IPC channel names and types, audio settings, MusicSuite messages; used by all three processes
 └─ renderer/      The two pages
    ├─ control.html, output.html
    └─ src/
@@ -61,6 +72,7 @@ src/
       ├─ audio/       input sources + feature extraction (loudness, bands, tone, attacks)
       ├─ mapping/     audio features → visual parameters
       ├─ modes/       a scene + its sliders + its mapping, bundled
+      ├─ musicsuite/  camera → pixels latency for MusicSuite's sense data
       ├─ params/      slider definitions
       └─ render/      WebGL helpers, scenes (lake), fx (milestone 2), output (milestone 6)
 ```
