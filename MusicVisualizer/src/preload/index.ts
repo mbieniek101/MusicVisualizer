@@ -21,6 +21,7 @@ import {
   type VisualizerApi
 } from '../shared/ipc'
 import type { AudioSettings } from '../shared/audioSettings'
+import type { MsEvent } from '../shared/musicSuite'
 
 /** Subscribe to a main → renderer channel; returns an unsubscribe function. */
 function subscribe<T>(channel: string, callback: (payload: T) => void): () => void {
@@ -60,6 +61,8 @@ const api: VisualizerApi = {
 
   openAudioFile: () => ipcRenderer.invoke(IPC.audioOpenFile),
   onAudioFile: (callback) => subscribe<AudioFilePayload>(IPC.audioFile, callback),
+
+  onMusicSuiteEvent: (callback) => subscribe<MsEvent>(IPC.musicSuiteEvent, callback),
 
   sendStats: (stats) => ipcRenderer.send(IPC.stats, stats),
   onStats: (callback) => subscribe<RenderStats>(IPC.stats, callback)

@@ -7,6 +7,9 @@
  *
  * Per-frame work never crosses IPC. Slider changes arrive occasionally and are
  * copied into a local object; audio is analyzed right here, next to the loop.
+ * MusicSuite messages (body tracking, beat clock) are pushed in by main as they
+ * arrive; we keep the latest per address and time how old the sense data is
+ * when it reaches the screen.
  */
 import './output.css'
 import type { Scene } from '../render/types'
@@ -16,6 +19,8 @@ import { defaultValues } from '../params/types'
 import { SILENT_FEATURES } from '../audio/types'
 import { ParamGlide } from '../mapping/glide'
 import { startAudioInput, type AudioInput } from './audioInput'
+import { SenseLatencyMeter } from '../musicsuite/senseLatency'
+import type { OscArg } from '../../../shared/musicSuite'
 
 const canvas = document.getElementById('stage') as HTMLCanvasElement
 const errorBox = document.getElementById('error') as HTMLPreElement
@@ -108,6 +113,16 @@ async function start(): Promise<void> {
   })
   canvas.addEventListener('webglcontextrestored', buildScene)
 
+  // MusicSuite: store the newest value of each address on arrival and read it
+  // while drawing, never redraw per message. Nothing maps these onto the
+  // visuals yet; `latestMusicSuite.get('/sense/hand/right')` → [t_us, x, y, conf].
+  const latestMusicSuite = new Map<string, OscArg[]>()
+  const senseLatency = new SenseLatencyMeter()
+  window.api.onMusicSuiteEvent((e) => {
+    latestMusicSuite.set(e.address, e.args)
+    senseLatency.noteEvent(e)
+  })
+
   const glide = new ParamGlide(activeMode.glide)
 
   let time = 0
@@ -134,11 +149,18 @@ async function start(): Promise<void> {
       gl.viewport(0, 0, canvas.width, canvas.height)
       scene.render({ time, width: canvas.width, height: canvas.height, params: live })
     }
+    // The frame is submitted: any sense data that arrived before it is now on its way to the screen.
+    senseLatency.frameDrawn(Date.now())
 
     frames++
     if (now - statsWindowStart >= 1000) {
       const fps = (frames * 1000) / (now - statsWindowStart)
-      window.api.sendStats({ fps, width: canvas.width, height: canvas.height })
+      window.api.sendStats({
+        fps,
+        width: canvas.width,
+        height: canvas.height,
+        sense: senseLatency.takeStats()
+      })
       frames = 0
       statsWindowStart = now
     }
