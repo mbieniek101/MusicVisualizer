@@ -18,6 +18,7 @@
  *   /clock/beat                                  beat bar bpm
  *   /visual/cue                                  "root" semitones | "layer" n on
  *   /visual/slate                                (no args)
+ *   /engine/storm                                value 0..1 (the engine's calm → gale level)
  *
  * Pure logic with no DOM access, so it's tested in senseState.test.ts.
  */
@@ -51,6 +52,13 @@ export const ENGINE_STALE_MS = 5000
 /** How quickly the beat / bar pulses die away after the beat lands (time constant, ms). */
 export const BEAT_DECAY_MS = 140
 export const BAR_DECAY_MS = 320
+
+/**
+ * /engine/storm arrives with every energy message (~30 per second). If none
+ * has come for this long, the engine isn't computing one and we fall back to
+ * our own estimate.
+ */
+export const STORM_STALE_MS = 500
 
 /** How long the screen stays white after /visual/slate (for lining up video). */
 export const SLATE_FLASH_MS = 100
@@ -86,6 +94,11 @@ export interface SenseFeatures {
    * Without an engine it falls back to presence, so the sensor alone still works.
    */
   canopy: boolean
+  /**
+   * The engine's own calm → gale level (0..1), so the pond and the sound share
+   * one storm. Null when the engine isn't sending it.
+   */
+  engineStorm: number | null
   /** True for SLATE_FLASH_MS after /visual/slate. */
   slate: boolean
   /** Sense data arrived recently. */
@@ -105,6 +118,7 @@ export const IDLE_SENSE: SenseFeatures = {
   barPulse: 0,
   root: 0,
   canopy: false,
+  engineStorm: null,
   slate: false,
   senseAlive: false,
   engineAlive: false
@@ -137,6 +151,8 @@ export class SenseState {
   private root = 0
   private canopyCue: boolean | null = null
   private slateMs = -Infinity
+  private engineStorm = 0
+  private engineStormMs = -Infinity
 
   /**
    * Call for every MusicSuite message. Uses `receivedMs` (when main got the
@@ -194,6 +210,14 @@ export class SenseState {
       case '/visual/slate':
         this.slateMs = at
         break
+      case '/engine/storm': {
+        const v = num(a[0])
+        if (v !== null) {
+          this.engineStorm = Math.min(1, Math.max(0, v))
+          this.engineStormMs = at
+        }
+        break
+      }
     }
   }
 
@@ -231,6 +255,7 @@ export class SenseState {
       barPulse: pulse(nowMs - this.lastBarMs, BAR_DECAY_MS),
       root: this.root,
       canopy: engineAlive && this.canopyCue !== null ? this.canopyCue : present,
+      engineStorm: nowMs - this.engineStormMs <= STORM_STALE_MS ? this.engineStorm : null,
       slate: nowMs - this.slateMs < SLATE_FLASH_MS,
       senseAlive,
       engineAlive

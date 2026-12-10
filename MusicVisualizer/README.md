@@ -4,8 +4,18 @@ A music visualizer for live guitar, built to be projected onto an amp. Desktop a
 
 Two looks so far, picked with **Look** at the top of the controls:
 
-- **Forest** (default): a night forest conducted by [MusicSuite](https://github.com/mbieniek101/MusicSuite)'s body tracking. A light follows each hand, fireflies and wind follow your movement, and the forest wakes when you walk in.
-- **VHS lake**: blobs of color drifting like oil on water that react to your playing, and which will later break up like a failing VHS tape.
+- **Ink pond** (default): colored ink on still water. Playing momentum and body movement (from [MusicSuite](https://github.com/mbieniek101/MusicSuite)) build it into a raging, wind-streaked gale over a couple of seconds; stop, and it settles back to a calm pond. Your hands drag the ink where they are. (It will later break up like a failing VHS tape, too.)
+- **Forest**: a night forest conducted by MusicSuite's body tracking. A light follows each hand, fireflies and wind follow your movement, and the forest wakes when you walk in.
+
+### Calm → gale (ink pond)
+
+Everything stormy follows one value, the **storm** (0 = glassy calm, 1 = full gale), so speed, turbulence, fine ripples, wind streaks and wave crests rise and fall together. It's fed by playing momentum, MusicSuite's movement energy and how fast your hands move; when MusicSuite's engine sends its own `/engine/storm`, that is used for body movement so the pond and the sound share one storm. The **Weather** folder has:
+
+- **Storm**: a manual floor, to see a gale without moving.
+- **Gale strength**: how wild a full storm gets.
+- **Builds over / Calms over**: seconds to get 90% of the way to a gale, and back to calm (defaults 2.5 s and 5 s).
+
+The logic is in `src/renderer/src/mapping/weather.ts` (the storm) and `lakeMapping.ts` (what the storm does).
 
 ## Running it
 
@@ -53,7 +63,7 @@ Watch **Surge**, **Momentum** and **Bend** in Audio meters to see them working. 
 
 The visualizer listens for [MusicSuite](https://github.com/mbieniek101/MusicSuite) on UDP **127.0.0.1:9001** as soon as it starts; there's nothing to configure. Start MusicSuite's pose sensor (`sense/pose.py`) or its simulator (`sense/simulate.py`) and its body-tracking and beat messages arrive in the output window. The message list is in MusicSuite's `docs/PROTOCOL.md`.
 
-Pick the **Forest** look to see them. What each gesture does (it mirrors what MusicSuite's engine does with the same gesture, so picture and sound agree):
+Both looks use them: the ink pond for its storm and hand stirring (above), the forest for everything below. What each gesture does (it mirrors what MusicSuite's engine does with the same gesture, so picture and sound agree):
 
 | You do                                                     | Forest does                                                                                            |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -68,7 +78,7 @@ Pick the **Forest** look to see them. What each gesture does (it mirrors what Mu
 | Engine key change lands                                    | Colors shift                                                                                           |
 | `/sys/slate`                                               | One white flash (~100 ms) for lining up video                                                          |
 
-**Mirror camera** (on by default) makes it behave like a mirror, assuming you face the projection with the camera near it. Each connection has an amount slider under Forest → Reactivity; 0 turns it off. The mapping lives in `src/renderer/src/mapping/forestMapping.ts`.
+**Mirror camera** (on by default, under MusicSuite in the controls) makes it behave like a mirror, assuming you face the projection with the camera near it. Each connection has an amount slider under Forest → Reactivity; 0 turns it off. The mapping lives in `src/renderer/src/mapping/forestMapping.ts`.
 
 To check messages are arriving, open **Stats** in the controls:
 

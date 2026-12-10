@@ -4,6 +4,7 @@ import {
   POINT_STALE_MS,
   SENSE_STALE_MS,
   SLATE_FLASH_MS,
+  STORM_STALE_MS,
   SenseState
 } from './senseState'
 import type { MsEvent, OscArg } from '../../../shared/musicSuite'
@@ -118,6 +119,16 @@ describe('SenseState', () => {
     st.noteEvent(ev('/visual/cue', ['layer', 1, 1], 1300))
     st.noteEvent(ev('/visual/cue', ['layer', 0, 0], 1300))
     expect(st.snapshot(1300).canopy).toBe(true)
+  })
+
+  it('passes the engine storm through while it keeps arriving', () => {
+    const st = new SenseState()
+    expect(st.snapshot(1000).engineStorm).toBeNull()
+    st.noteEvent(ev('/engine/storm', [0.4], 1000))
+    expect(st.snapshot(1100).engineStorm).toBeCloseTo(0.4)
+    st.noteEvent(ev('/engine/storm', [7], 1200))
+    expect(st.snapshot(1200).engineStorm).toBe(1)
+    expect(st.snapshot(1200 + STORM_STALE_MS + 1).engineStorm).toBeNull()
   })
 
   it('flashes briefly on slate', () => {

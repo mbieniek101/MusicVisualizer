@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { lakeReactivityParams, mapLake } from './lakeMapping'
+import {
+  CALM_WEATHER,
+  lakeGlide,
+  lakeReactivityParams,
+  lakeWeatherParams,
+  mapLake
+} from './lakeMapping'
 import { lakeParams } from '../params/lakeParams'
 import { defaultValues } from '../params/types'
 import { SILENT_FEATURES, type AudioFeatures } from '../audio/types'
 
-const base = defaultValues([...lakeParams, ...lakeReactivityParams])
+const base = defaultValues([...lakeParams, ...lakeWeatherParams, ...lakeReactivityParams])
+const gale = { ...CALM_WEATHER, storm: 1 }
 const loud: AudioFeatures = {
   ...SILENT_FEATURES,
   level: 1,
@@ -53,14 +60,54 @@ describe('mapLake', () => {
     expect(shoved.swell).toBeGreaterThan(steady.swell)
   })
 
-  it('makes everything wilder and more responsive as momentum builds', () => {
-    const calm = mapLake(base, { ...loud, momentum: 0 })
-    const intense = mapLake(base, { ...loud, momentum: 1 })
-    expect(intense.speed).toBeGreaterThan(calm.speed)
-    expect(intense.warp).toBeGreaterThan(calm.warp)
-    expect(intense.colorSpread).toBeGreaterThan(calm.colorSpread)
-    expect(intense.smoothness).toBeLessThan(calm.smoothness)
-    expect(intense.smoothness).toBeGreaterThan(0) // never drops to no smoothing at all
+  it('turns a storm into a gale: faster, wilder, finer, streaked, choppy, more responsive', () => {
+    const calm = mapLake(base, SILENT_FEATURES, CALM_WEATHER)
+    const storm = mapLake(base, SILENT_FEATURES, gale)
+    expect(storm.speed).toBeGreaterThan(calm.speed + 1)
+    expect(storm.warp).toBeGreaterThan(calm.warp + 2)
+    expect(storm.detail).toBeGreaterThan(calm.detail)
+    expect(storm.stretch).toBeGreaterThan(0.5)
+    expect(storm.chop).toBeGreaterThan(0.5)
+    expect(storm.colorSpread).toBeGreaterThan(calm.colorSpread)
+    expect(storm.smoothness).toBeLessThan(calm.smoothness)
+    expect(storm.smoothness).toBeGreaterThan(0) // never drops to no smoothing at all
+  })
+
+  it('is a still pond with no storm: no streaks, no chop, slider detail', () => {
+    const calm = mapLake(base, SILENT_FEATURES, CALM_WEATHER)
+    expect(calm.stretch).toBe(0)
+    expect(calm.chop).toBe(0)
+    expect(calm.detail).toBe(base.octaves)
+    expect(calm.speed).toBe(base.speed)
+  })
+
+  it('keeps a light storm gentle (the gale looks ramp in as storm²)', () => {
+    const light = mapLake(base, SILENT_FEATURES, { ...CALM_WEATHER, storm: 0.3 })
+    const full = mapLake(base, SILENT_FEATURES, gale)
+    expect(light.chop).toBeLessThan(full.chop * 0.15)
+    expect(light.stretch).toBeLessThan(full.stretch * 0.15)
+  })
+
+  it('Gale strength 0 keeps the pond calm whatever the storm', () => {
+    const tame = mapLake({ ...base, galeStrength: 0 }, SILENT_FEATURES, gale)
+    expect(tame.chop).toBe(0)
+    expect(tame.speed).toBe(base.speed)
+  })
+
+  it('passes the hands through for stirring, scaled by the amount', () => {
+    const w = { ...CALM_WEATHER, right: { x: 0.3, y: 0.7, vx: 1, vy: -0.5, on: 1 } }
+    const out = mapLake(base, SILENT_FEATURES, w)
+    expect(out.handRX).toBe(0.3)
+    expect(out.handRVX).toBe(1)
+    expect(out.handROn).toBe(1)
+    const off = mapLake({ ...base, reactHandStir: 0 }, SILENT_FEATURES, w)
+    expect(off.handRVX).toBe(0)
+    expect(off.handROn).toBe(0)
+  })
+
+  it('only glides keys it produces', () => {
+    const out = mapLake(base, loud, gale)
+    for (const key of Object.keys(lakeGlide)) expect(key in out, key).toBe(true)
   })
 
   it('winds the whirlpool with bends, in the direction of the bend', () => {

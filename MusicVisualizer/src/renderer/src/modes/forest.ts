@@ -8,6 +8,6 @@ export const forestMode: Mode = {
   name: 'Forest',
   params: [...forestParams, ...forestReactivityParams],
   createScene: createForestScene,
-  map: mapForest,
+  createMapper: () => (base, audio, sense) => mapForest(base, audio, sense),
   glide: forestGlide
 }

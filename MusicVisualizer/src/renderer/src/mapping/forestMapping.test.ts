@@ -66,7 +66,7 @@ describe('mapForest', () => {
       { ...here, right: { x: 0.2, y: 0.1, seen: true } },
       {
         ...base,
-        forestMirror: 0
+        mirrorCamera: 0
       }
     )
     expect(unmirrored.rightX).toBeCloseTo(0.2)

@@ -1,13 +1,22 @@
 import { lakeParams } from '../params/lakeParams'
 import { createLakeScene } from '../render/scenes/lake'
-import { lakeGlide, lakeReactivityParams, mapLake } from '../mapping/lakeMapping'
+import { lakeGlide, lakeReactivityParams, lakeWeatherParams, mapLake } from '../mapping/lakeMapping'
+import { PondWeather } from '../mapping/weather'
 import type { Mode } from './types'
 
-/** Colored blobs drifting like oil on water. (The VHS-failure FX arrive in milestone 2.) */
+/**
+ * The ink pond: colored ink drifting on still water, whipped into a gale by
+ * playing momentum and body movement, settling back to calm when you stop.
+ * (The VHS-failure FX arrive in milestone 2; the file keeps its old name.)
+ */
 export const vhsLakeMode: Mode = {
-  name: 'VHS lake',
-  params: [...lakeParams, ...lakeReactivityParams],
+  name: 'Ink pond',
+  params: [...lakeParams, ...lakeWeatherParams, ...lakeReactivityParams],
   createScene: createLakeScene,
-  map: mapLake,
+  createMapper: () => {
+    // The storm builds and calms over seconds, so it lives here between frames.
+    const weather = new PondWeather()
+    return (base, audio, sense, dt) => mapLake(base, audio, weather.update(base, audio, sense, dt))
+  },
   glide: lakeGlide
 }

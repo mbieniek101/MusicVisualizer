@@ -1,5 +1,5 @@
 #version 300 es
-// Lake scene: domain-warped fractal noise.
+// Ink pond scene: domain-warped fractal noise.
 //
 // The idea: fbm(p) gives smooth clouds. If you look up fbm at a position that
 // was itself pushed around by another fbm (and that one by a third), the
@@ -12,7 +12,7 @@ uniform vec2 uResolution;    // canvas size in pixels
 uniform float uTime;         // already scaled by flow speed on the JS side
 uniform float uZoom;         // higher = closer in: fewer, bigger blobs
 uniform float uWarp;         // how strongly each noise layer pushes the next
-uniform int uOctaves;        // fbm detail layers
+uniform float uDetail;       // fbm detail layers; fractional, so detail fades in smoothly
 uniform float uHue;          // rotates the palette
 uniform float uColorSpread;  // how many colors appear across the frame
 uniform float uSaturation;
@@ -22,6 +22,18 @@ uniform float uSoftness;     // width of the fade from black into a blob
 uniform float uTwist;        // whirlpool at the surface: radians of twist at the center (sign = direction)
 uniform float uTwistDeep;    // the same whirlpool in the deep currents, which lag behind the surface
 uniform float uSwell;        // deep currents pushed outward from the middle (attack surges)
+
+// Weather (mapping/weather.ts): calm pond 0 → gale.
+uniform float uStretch;      // ink dragged into long streaks along the wind
+uniform float uChop;         // small fast waves with bright crests on top
+uniform float uDrift;        // how far the wind has carried the surface (accumulated on the JS side)
+
+// Hands (MusicSuite): xy = screen position 0..1 (y up), z = 0..1 present.
+// Vel = how fast the hand is moving, in screen heights per second.
+uniform vec3 uHandR;
+uniform vec2 uHandRVel;
+uniform vec3 uHandL;
+uniform vec2 uHandLVel;
 
 out vec4 outColor;
 
@@ -55,18 +67,21 @@ const mat2 ROTATE = mat2(0.8, 0.6, -0.6, 0.8);
 // Fractal Brownian motion: several octaves of noise, each twice the frequency
 // and half the strength of the last. Normalized so the result stays in ~0..1
 // whatever the octave count, so the Detail slider doesn't change brightness.
+// uDetail can be fractional (the storm raises it smoothly): the last octave is
+// faded in by the fraction, so new ripples appear gradually instead of popping.
 float fbm(vec2 p) {
   float value = 0.0;
   float amplitude = 0.5;
   float total = 0.0;
   for (int i = 0; i < MAX_OCTAVES; i++) {
-    if (i >= uOctaves) break;
-    value += amplitude * noise(p);
-    total += amplitude;
+    float weight = clamp(uDetail - float(i), 0.0, 1.0);
+    if (weight <= 0.0) break;
+    value += amplitude * weight * noise(p);
+    total += amplitude * weight;
     p = ROTATE * p * 2.02;
     amplitude *= 0.5;
   }
-  return value / total;
+  return value / max(total, 1e-4);
 }
 
 // ---- color ---------------------------------------------------------------
@@ -105,6 +120,37 @@ vec2 swell(vec2 uv, float amount, float give) {
   return uv * (1.0 - amount * give * exp(-dot(uv, uv) * 2.0));
 }
 
+// Dragging. A moving hand pulls the ink near it along with it: points near the
+// hand sample from slightly "upstream", so the pattern appears to follow the
+// hand. `depth` (0..1) is how much this layer feels it: the surface the most.
+// Radius ~0.15 screen heights; a brisk sweep pulls the ink ~0.15 at the center.
+vec2 drag(vec2 uv, vec3 hand, vec2 vel, float depth) {
+  float aspect = uResolution.x / uResolution.y;
+  vec2 d = uv - vec2((hand.x - 0.5) * aspect, hand.y - 0.5);
+  float reach = exp(-dot(d, d) / 0.022);
+  return uv - vel * (0.1 * reach * hand.z * depth);
+}
+
+vec2 dragBoth(vec2 uv, float depth) {
+  return drag(drag(uv, uHandR, uHandRVel, depth), uHandL, uHandLVel, depth);
+}
+
+// The wind. Its direction meanders slowly as the wind carries the surface, so
+// a long gale doesn't blow in one fixed direction forever.
+vec2 windDir() {
+  float angle = 0.5 + 0.6 * sin(uDrift * 0.11) + 0.3 * sin(uDrift * 0.047 + 1.3);
+  return vec2(cos(angle), sin(angle));
+}
+
+// Streaks. Squeezing the sample position along the wind (and leaving it alone
+// across the wind) stretches every shape into a streak lying along the wind,
+// like ink dragged across the water by a gale.
+vec2 streak(vec2 uv, vec2 wind, float amount) {
+  float along = dot(uv, wind) / (1.0 + 2.5 * amount);
+  float across = dot(uv, vec2(-wind.y, wind.x));
+  return wind * along + vec2(-wind.y, wind.x) * across;
+}
+
 // Screen position -> noise position. Dividing by zoom means a bigger value shows
 // less of the pattern, i.e. zooms in; at zoom 1 the screen height spans 3 units.
 // The offset keeps us away from the noise origin, where hashes tend to come out
@@ -129,27 +175,52 @@ void main() {
   // "give" varies slowly across the pond, so the vortex has no perfect circle
   // and some patches yield more than others, like water over an uneven bed.
   float give = 0.6 + 0.8 * noise(uv * 1.7 + vec2(3.1, 7.4) + 0.05 * t);
-  vec2 deepUv = swell(stir(uv, uTwistDeep, give), uSwell, give);
-  vec2 midUv = swell(stir(uv, mix(uTwistDeep, uTwist, 0.5), give), 0.4 * uSwell, give);
-  vec2 surfaceUv = stir(uv, uTwist, give);
+  // Your hands drag each depth too, the surface most, the deep current least.
+  vec2 deepUv = swell(stir(dragBoth(uv, 0.3), uTwistDeep, give), uSwell, give);
+  vec2 midUv = swell(stir(dragBoth(uv, 0.65), mix(uTwistDeep, uTwist, 0.5), give), 0.4 * uSwell, give);
+  vec2 surfaceUv = stir(dragBoth(uv, 1.0), uTwist, give);
+
+  // The wind: streaks get stronger toward the surface, and the wind carries
+  // the surface further than the depths (uDrift is distance, not speed, so a
+  // gale dying down just slows the drift; nothing jumps).
+  vec2 wind = windDir();
+  deepUv = streak(deepUv, wind, 0.4 * uStretch);
+  midUv = streak(midUv, wind, 0.7 * uStretch);
+  surfaceUv = streak(surfaceUv, wind, uStretch);
+  vec2 deepDrift = wind * uDrift * 0.3;
+  vec2 midDrift = wind * uDrift * 0.6;
+  vec2 surfaceDrift = wind * uDrift;
 
   // Layer 1: a slowly drifting 2D offset field, the deepest current.
-  vec2 p = toNoise(deepUv);
+  vec2 p = toNoise(deepUv) + deepDrift;
   vec2 q = vec2(
     fbm(p + vec2(0.0, 0.0) + 0.10 * t),
     fbm(p + vec2(5.2, 1.3) - 0.08 * t)
   );
 
   // Layer 2: noise sampled at positions pushed around by layer 1.
-  p = toNoise(midUv);
+  p = toNoise(midUv) + midDrift;
   vec2 r = vec2(
     fbm(p + uWarp * q + vec2(1.7, 9.2) + 0.15 * t),
     fbm(p + uWarp * q + vec2(8.3, 2.8) + 0.126 * t)
   );
 
   // Final value: the surface, pushed around by layer 2.
-  p = toNoise(surfaceUv);
+  p = toNoise(surfaceUv) + surfaceDrift;
   float f = fbm(p + uWarp * r);
+
+  // Chop: in a gale, small fast waves ride on the ink, and their crests catch
+  // the light. Ridged noise (1 - |2n - 1|) has thin sharp peaks: the crests.
+  // They're sampled through the same warp as the ink, so they follow its folds,
+  // and they run downwind faster than the ink itself.
+  float crest = 0.0;
+  if (uChop > 0.001) {
+    vec2 cp = p * 2.6 + uWarp * r * 0.8 + wind * uDrift * 1.5;
+    float n = 0.65 * noise(cp) + 0.35 * noise(ROTATE * cp * 2.3 + 5.1);
+    float ridge = 1.0 - abs(2.0 * n - 1.0);
+    f += (ridge - 0.5) * 0.1 * uChop;
+    crest = pow(ridge, 10.0) * uChop;
+  }
 
   // Color comes from the warp fields, not just f, so neighboring blobs pick up
   // different colors as they fold into each other: the oil-slick look.
@@ -165,6 +236,10 @@ void main() {
   // A slight boost toward each blob's core gives them some depth.
   float core = smoothstep(uBlackLevel + uSoftness, uBlackLevel + uSoftness + 0.25, f);
   color *= mask * (0.85 + 0.35 * core) * uBrightness;
+
+  // Crests: a pale glint, strongest on the ink but faintly on the dark water
+  // too, so a gale's waves show even between the blobs.
+  color += vec3(0.85, 0.9, 1.0) * crest * (0.12 + 0.5 * mask) * uBrightness;
 
   outColor = vec4(color, 1.0);
 }

@@ -43,19 +43,6 @@ export const forestReactivityParams: ParamSpec[] = [
     step: 0.01,
     default: 1
   },
-  {
-    // GUESS: you face the projection and the camera sits near it, so the
-    // picture should behave like a mirror (raise your right hand, the light on
-    // YOUR right moves). Turn off if the camera looks the other way.
-    key: 'forestMirror',
-    label: 'Mirror camera',
-    group: 'Reactivity',
-    min: 0,
-    max: 1,
-    step: 1,
-    default: 1,
-    options: { Off: 0, On: 1 }
-  },
   reactivity('reactHandLight', 'Hands → lights', 1),
   reactivity('reactRightMoon', 'Right hand height → moonlight', 1),
   reactivity('reactLeftFireflies', 'Left hand height → fireflies', 1),
@@ -111,7 +98,8 @@ export function mapForest(
   _audio: AudioFeatures,
   sense: SenseFeatures
 ): ParamValues {
-  const mirror = base.forestMirror >= 0.5
+  // Mirror camera lives with the output settings (it's shared by every look).
+  const mirror = (base.mirrorCamera ?? 1) >= 0.5
   // Camera space → screen space (0..1, y UP, as the shader wants it).
   const screenX = (x: number): number => (mirror ? 1 - x : x)
   const up = (y: number): number => 1 - y

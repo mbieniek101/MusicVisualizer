@@ -10,7 +10,7 @@ import { vhsLakeMode } from './vhsLake'
 import type { Mode } from './types'
 
 /** Order matters: `look` stores the index. Add new modes at the END so saved choices still match. */
-export const MODES: Mode[] = [forestMode, vhsLakeMode]
+export const MODES: Mode[] = [vhsLakeMode, forestMode]
 
 export const lookParam: ParamSpec = {
   key: 'look',
@@ -19,7 +19,7 @@ export const lookParam: ParamSpec = {
   min: 0,
   max: MODES.length - 1,
   step: 1,
-  // Forest by default: it's the look that answers MusicSuite's body tracking.
+  // The ink pond by default.
   default: 0,
   options: Object.fromEntries(MODES.map((m, i) => [m.name, i]))
 }

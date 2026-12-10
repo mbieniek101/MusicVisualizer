@@ -14,5 +14,18 @@ export const outputParams: ParamSpec[] = [
     max: 1,
     step: 0.05,
     default: 0.75
+  },
+  {
+    // GUESS: you face the projection and the camera sits near it, so the
+    // picture should behave like a mirror (raise your right hand, the thing on
+    // YOUR right reacts). Turn off if the camera looks the other way.
+    key: 'mirrorCamera',
+    label: 'Mirror camera',
+    group: 'MusicSuite',
+    min: 0,
+    max: 1,
+    step: 1,
+    default: 1,
+    options: { Off: 0, On: 1 }
   }
 ]

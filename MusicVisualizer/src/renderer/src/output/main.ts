@@ -98,9 +98,10 @@ async function start(): Promise<void> {
       window.api.sendAudioStatus({ state: 'error', message: String(err) })
     })
 
-  // The look (mode) can change from the control window at any time; the scene
-  // and glide belong to it, so both are rebuilt when it does.
+  // The look (mode) can change from the control window at any time; the scene,
+  // mapper and glide belong to it, so all three are rebuilt when it does.
   let mode: Mode = modeFor(params.look)
+  let mapper = mode.createMapper()
   let glide = new ParamGlide(mode.glide)
   let scene: Scene | null = null
   const buildScene = (): void => {
@@ -148,6 +149,7 @@ async function start(): Promise<void> {
     const wanted = modeFor(params.look)
     if (wanted !== mode) {
       mode = wanted
+      mapper = mode.createMapper()
       glide = new ParamGlide(mode.glide)
       buildScene()
     }
@@ -156,7 +158,7 @@ async function start(): Promise<void> {
     // audio and the room, eased toward those targets so changes flow in.
     const features = audio ? audio.update(dt) : SILENT_FEATURES
     const room = sense.snapshot(Date.now())
-    const targets = mode.map(params, features, room)
+    const targets = mapper(params, features, room, dt)
     // The mode can adjust smoothness itself (the lake makes hard playing snappier).
     const live = glide.update(targets, dt, targets.smoothness ?? params.smoothness)
 
