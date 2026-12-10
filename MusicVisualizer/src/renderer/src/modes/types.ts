@@ -1,8 +1,22 @@
 import type { ParamValues } from '../../../shared/ipc'
 import type { AudioFeatures } from '../audio/types'
+import type { SenseFeatures } from '../musicsuite/senseState'
 import type { ParamSpec } from '../params/types'
 import type { Scene } from '../render/types'
 import type { GlideSpec } from '../mapping/glide'
+
+/**
+ * Slider values + audio + MusicSuite (body tracking, beat clock) + seconds
+ * since the last frame → where each parameter should be heading. Must return
+ * `speed` (the output loop advances time by it). May also return
+ * `smoothness`, which then replaces the Smoothness slider's value for the glide.
+ */
+export type Mapper = (
+  base: ParamValues,
+  audio: AudioFeatures,
+  sense: SenseFeatures,
+  dt: number
+) => ParamValues
 
 /**
  * A mode is one complete look: a scene that draws, the sliders it exposes,
@@ -15,10 +29,11 @@ export interface Mode {
   params: ParamSpec[]
   createScene(gl: WebGL2RenderingContext): Scene
   /**
-   * Slider values + audio → where each parameter should be heading. May also
-   * return `smoothness`, which then replaces the slider's value for the glide.
+   * Make a fresh mapper. Called whenever the mode is switched to, so a mapper
+   * can keep state between frames (the pond's storm builds and calms over
+   * seconds) and starts from scratch each time.
    */
-  map(base: ParamValues, audio: AudioFeatures): ParamValues
+  createMapper(): Mapper
   /** How quickly each parameter travels to its target (scaled by the Smoothness slider). */
   glide: GlideSpec
 }

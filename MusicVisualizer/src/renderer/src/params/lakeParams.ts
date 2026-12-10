@@ -13,12 +13,12 @@ import type { ParamSpec } from './types'
 
 export const lakeParams: ParamSpec[] = [
   // Motion
-  { key: 'speed', label: 'Flow speed', group: 'Motion', min: 0, max: 2, step: 0.01, default: 0.3 },
+  { key: 'speed', label: 'Flow speed', group: 'Motion', min: 0, max: 2, step: 0.01, default: 0.15 },
 
   // Shape
   { key: 'zoom', label: 'Zoom', group: 'Shape', min: 0.5, max: 4, step: 0.01, default: 1 },
-  { key: 'warp', label: 'Warp', group: 'Shape', min: 0, max: 8, step: 0.01, default: 3 },
-  { key: 'octaves', label: 'Detail', group: 'Shape', min: 1, max: 8, step: 1, default: 5 },
+  { key: 'warp', label: 'Warp', group: 'Shape', min: 0, max: 8, step: 0.01, default: 2.2 },
+  { key: 'octaves', label: 'Detail', group: 'Shape', min: 1, max: 8, step: 1, default: 4 },
   // A resting whirlpool in the middle (radians at the center; negative turns the other way).
   // String bends add to this.
   { key: 'twist', label: 'Swirl', group: 'Shape', min: -4, max: 4, step: 0.01, default: 0 },
