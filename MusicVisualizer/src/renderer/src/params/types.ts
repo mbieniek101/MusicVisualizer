@@ -10,6 +10,11 @@ export interface ParamSpec {
   max: number
   step: number
   default: number
+  /**
+   * Show a dropdown instead of a slider: label → value, e.g. { Off: 0, On: 1 }.
+   * The value is still a plain number, so it's saved like any other slider.
+   */
+  options?: Record<string, number>
 }
 
 /** { key: default } for a list of parameters. */

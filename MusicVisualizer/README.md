@@ -2,7 +2,10 @@
 
 A music visualizer for live guitar, built to be projected onto an amp. Desktop app (Electron + TypeScript + WebGL2), Windows-first.
 
-The first mode is a "VHS lake": blobs of color drifting like oil on water that react to your playing, and which will later break up like a failing VHS tape.
+Two looks so far, picked with **Look** at the top of the controls:
+
+- **Forest** (default): a night forest conducted by [MusicSuite](https://github.com/mbieniek101/MusicSuite)'s body tracking. A light follows each hand, fireflies and wind follow your movement, and the forest wakes when you walk in.
+- **VHS lake**: blobs of color drifting like oil on water that react to your playing, and which will later break up like a failing VHS tape.
 
 ## Running it
 
@@ -50,7 +53,24 @@ Watch **Surge**, **Momentum** and **Bend** in Audio meters to see them working. 
 
 The visualizer listens for [MusicSuite](https://github.com/mbieniek101/MusicSuite) on UDP **127.0.0.1:9001** as soon as it starts; there's nothing to configure. Start MusicSuite's pose sensor (`sense/pose.py`) or its simulator (`sense/simulate.py`) and its body-tracking and beat messages arrive in the output window. The message list is in MusicSuite's `docs/PROTOCOL.md`.
 
-Nothing on screen reacts to them yet. To check they're arriving, open **Stats** in the controls:
+Pick the **Forest** look to see them. What each gesture does (it mirrors what MusicSuite's engine does with the same gesture, so picture and sound agree):
+
+| You do                                                     | Forest does                                                                                            |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Move your hands                                            | A light follows each hand (right = warm lantern, left = cool green) and lights up nearby bark and mist |
+| Raise / lower right hand (opens the drone's filter)        | Moonlight opens up and the mist thins                                                                  |
+| Raise / lower left hand (moves the canopy calls' register) | Fireflies drift up / down                                                                              |
+| Move more                                                  | Wind in the trees, more fireflies, faster drift                                                        |
+| Walk left ↔ right                                          | Tree rows slide past at different speeds (parallax)                                                    |
+| Enter / leave the room                                     | The forest wakes up / dozes off                                                                        |
+| Engine beat / bar                                          | Fireflies and lights pulse                                                                             |
+| Engine canopy cue lands                                    | Glowing leaves come out in the canopy                                                                  |
+| Engine key change lands                                    | Colors shift                                                                                           |
+| `/sys/slate`                                               | One white flash (~100 ms) for lining up video                                                          |
+
+**Mirror camera** (on by default) makes it behave like a mirror, assuming you face the projection with the camera near it. Each connection has an amount slider under Forest → Reactivity; 0 turns it off. The mapping lives in `src/renderer/src/mapping/forestMapping.ts`.
+
+To check messages are arriving, open **Stats** in the controls:
 
 - **Camera → pixels**: how long a movement takes from the camera grabbing the frame to the visualizer drawing a frame with it (average, 95th percentile, worst, over the last second). It stops when the frame is handed to the GPU, so the display's next refresh (~17 ms at 60 Hz) and the projector's own lag come on top.
 - **Camera → app**: the part of that spent before the visualizer received the message (pose detection plus the network hop). The difference is IPC to the output window and waiting for the next frame.
@@ -70,21 +90,22 @@ src/
       ├─ control/     the settings panel, one file per folder (Tweakpane)
       ├─ output/      WebGL canvas, render loop, audio wiring
       ├─ audio/       input sources + feature extraction (loudness, bands, tone, attacks)
-      ├─ mapping/     audio features → visual parameters
+      ├─ mapping/     audio features + MusicSuite body tracking → visual parameters
       ├─ modes/       a scene + its sliders + its mapping, bundled
-      ├─ musicsuite/  camera → pixels latency for MusicSuite's sense data
+      ├─ musicsuite/  MusicSuite state (latest hands, energy, presence, beat, cues) + camera → pixels latency
       ├─ params/      slider definitions
-      └─ render/      WebGL helpers, scenes (lake), fx (milestone 2), output (milestone 6)
+      └─ render/      WebGL helpers, scenes (forest, lake), fx (milestone 2), output (milestone 6)
 ```
 
 Each frame in the output window:
 
 ```
 audio input ──▶ FeatureExtractor ──▶ features ─┐
-slider values (from the control window) ───────┴──▶ mode.map() ──▶ scene.render()
+MusicSuite (via main) ──▶ SenseState.snapshot() ┼─▶ mode.map() ──▶ glide ──▶ scene.render()
+slider values (from the control window) ───────┘
 ```
 
-Nothing crosses IPC per frame: slider changes arrive occasionally, and audio is analyzed in the output window itself. Each folder under `src/renderer/src` has a README with more detail.
+Nothing crosses IPC per frame: slider changes arrive occasionally, audio is analyzed in the output window itself, and MusicSuite messages only update the latest values, which the loop reads once per frame. Each folder under `src/renderer/src` has a README with more detail.
 
 ## Roadmap
 

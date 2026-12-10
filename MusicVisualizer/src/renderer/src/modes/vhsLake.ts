@@ -11,6 +11,3 @@ export const vhsLakeMode: Mode = {
   map: mapLake,
   glide: lakeGlide
 }
-
-/** The mode both windows use. When there are several, this becomes a choice in the control panel. */
-export const activeMode = vhsLakeMode

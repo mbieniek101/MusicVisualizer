@@ -2,25 +2,28 @@
  * Output window: owns the WebGL canvas, the audio input and the render loop.
  *
  * Each frame:
- *   audio features ─┐
- *   slider values ──┴─▶ mode.map() ──▶ glide ──▶ scene.render()
+ *   audio features ──┐
+ *   MusicSuite state ┼─▶ mode.map() ──▶ glide ──▶ scene.render()
+ *   slider values ───┘
  *
  * Per-frame work never crosses IPC. Slider changes arrive occasionally and are
  * copied into a local object; audio is analyzed right here, next to the loop.
- * MusicSuite messages (body tracking, beat clock) are pushed in by main as they
- * arrive; we keep the latest per address and time how old the sense data is
- * when it reaches the screen.
+ * MusicSuite messages (body tracking, beat clock, cues) are pushed in by main
+ * as they arrive; SenseState keeps only the newest of each, and the loop reads
+ * a snapshot once per frame. We also time how old the sense data is when it
+ * reaches the screen.
  */
 import './output.css'
 import type { Scene } from '../render/types'
-import { activeMode } from '../modes/vhsLake'
+import { allModeParams, lookParam, modeFor } from '../modes'
+import type { Mode } from '../modes/types'
 import { outputParams } from '../params/outputParams'
 import { defaultValues } from '../params/types'
 import { SILENT_FEATURES } from '../audio/types'
 import { ParamGlide } from '../mapping/glide'
 import { startAudioInput, type AudioInput } from './audioInput'
 import { SenseLatencyMeter } from '../musicsuite/senseLatency'
-import type { OscArg } from '../../../shared/musicSuite'
+import { SenseState } from '../musicsuite/senseState'
 
 const canvas = document.getElementById('stage') as HTMLCanvasElement
 const errorBox = document.getElementById('error') as HTMLPreElement
@@ -78,7 +81,7 @@ async function start(): Promise<void> {
   // Slider values: defaults, then whatever main remembers (saved settings, or
   // the current values after a reload).
   const params = {
-    ...defaultValues([...activeMode.params, ...outputParams]),
+    ...defaultValues([lookParam, ...allModeParams, ...outputParams]),
     ...(await window.api.getParams())
   }
   window.api.onParams((patch) => Object.assign(params, patch))
@@ -95,10 +98,16 @@ async function start(): Promise<void> {
       window.api.sendAudioStatus({ state: 'error', message: String(err) })
     })
 
+  // The look (mode) can change from the control window at any time; the scene
+  // and glide belong to it, so both are rebuilt when it does.
+  let mode: Mode = modeFor(params.look)
+  let glide = new ParamGlide(mode.glide)
   let scene: Scene | null = null
   const buildScene = (): void => {
+    scene?.dispose()
     try {
-      scene = activeMode.createScene(gl)
+      scene = mode.createScene(gl)
+      errorBox.hidden = true
     } catch (err) {
       scene = null
       showError(err instanceof Error ? err.message : String(err))
@@ -111,19 +120,19 @@ async function start(): Promise<void> {
     e.preventDefault()
     scene = null
   })
-  canvas.addEventListener('webglcontextrestored', buildScene)
-
-  // MusicSuite: store the newest value of each address on arrival and read it
-  // while drawing, never redraw per message. Nothing maps these onto the
-  // visuals yet; `latestMusicSuite.get('/sense/hand/right')` → [t_us, x, y, conf].
-  const latestMusicSuite = new Map<string, OscArg[]>()
-  const senseLatency = new SenseLatencyMeter()
-  window.api.onMusicSuiteEvent((e) => {
-    latestMusicSuite.set(e.address, e.args)
-    senseLatency.noteEvent(e)
+  canvas.addEventListener('webglcontextrestored', () => {
+    scene = null // the old GL objects died with the context; nothing to dispose
+    buildScene()
   })
 
-  const glide = new ParamGlide(activeMode.glide)
+  // MusicSuite: each message only updates SenseState (a few assignments); the
+  // loop reads a snapshot per frame. Never redraw per message.
+  const sense = new SenseState()
+  const senseLatency = new SenseLatencyMeter()
+  window.api.onMusicSuiteEvent((e) => {
+    sense.noteEvent(e)
+    senseLatency.noteEvent(e)
+  })
 
   let time = 0
   let last = performance.now()
@@ -135,18 +144,33 @@ async function start(): Promise<void> {
     const dt = Math.min((now - last) / 1000, 0.1)
     last = now
 
-    // Listen, then decide what to draw: slider values adjusted by the audio,
-    // eased toward those targets so changes flow in rather than snap.
+    // Switched looks in the control window? Swap scene and glide before drawing.
+    const wanted = modeFor(params.look)
+    if (wanted !== mode) {
+      mode = wanted
+      glide = new ParamGlide(mode.glide)
+      buildScene()
+    }
+
+    // Listen and look, then decide what to draw: slider values adjusted by the
+    // audio and the room, eased toward those targets so changes flow in.
     const features = audio ? audio.update(dt) : SILENT_FEATURES
-    const targets = activeMode.map(params, features)
+    const room = sense.snapshot(Date.now())
+    const targets = mode.map(params, features, room)
     // The mode can adjust smoothness itself (the lake makes hard playing snappier).
     const live = glide.update(targets, dt, targets.smoothness ?? params.smoothness)
 
     time += dt * live.speed
 
     resizeCanvas(params.renderScale)
-    if (scene) {
-      gl.viewport(0, 0, canvas.width, canvas.height)
+    gl.viewport(0, 0, canvas.width, canvas.height)
+    if (room.slate) {
+      // Slate: a plain white frame, whatever the look, so a video camera filming
+      // the wall can line its picture up with the engine's click. Skips the
+      // scene entirely, so it lands on the very next frame.
+      gl.clearColor(1, 1, 1, 1)
+      gl.clear(gl.COLOR_BUFFER_BIT)
+    } else if (scene) {
       scene.render({ time, width: canvas.width, height: canvas.height, params: live })
     }
     // The frame is submitted: any sense data that arrived before it is now on its way to the screen.
